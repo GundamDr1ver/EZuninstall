@@ -31,5 +31,7 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 vinasky</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>需要控制访达将配置文件移到废纸篓，以便在废纸篓中使用「放回原处」功能。</string>
 </dict>
 </plist>

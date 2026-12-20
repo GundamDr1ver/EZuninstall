@@ -107,7 +107,7 @@ enum LeftoverScanner {
     }
 }
 
-/// 删除（移到废纸篓）选中的文件
+/// 删除（优先通过访达移到废纸篓，保留「放回原处」信息）
 enum Cleaner {
     static func remove(_ paths: [String]) -> (removed: Int, failures: [String]) {
         let fm = FileManager.default
@@ -116,8 +116,36 @@ enum Cleaner {
         var failures: [String] = []
         var adminPaths: [String] = []
 
-        for p in paths {
-            guard exists(p) else { removed += 1; continue }
+        let existing = paths.filter { exists($0) }
+        removed += paths.count - existing.count
+        guard !existing.isEmpty else { return (removed, failures) }
+
+        // 先尝试通过访达批量移到废纸篓（访达会写入 Put Back 元数据）
+        let finderOK = moveToTrashWithFinder(existing)
+        var remaining: [String] = []
+        for p in existing {
+            if exists(p) {
+                remaining.append(p)
+            } else {
+                removed += 1
+            }
+        }
+        if !finderOK && !remaining.isEmpty && existing.count > 1 {
+            // 批量失败时逐个尝试访达（避免单个无权限文件阻塞其他文件）
+            var stillRemaining: [String] = []
+            for p in remaining {
+                _ = moveToTrashWithFinder([p])
+                if exists(p) {
+                    stillRemaining.append(p)
+                } else {
+                    removed += 1
+                }
+            }
+            remaining = stillRemaining
+        }
+
+        // 访达未能处理的文件（例如无权限、自动化被拒绝或系统目录），回退到 FileManager / 管理员删除
+        for p in remaining {
             do {
                 if p.hasPrefix("/private/var/folders") || p.hasPrefix("/var/folders") {
                     try fm.removeItem(atPath: p)
@@ -145,6 +173,20 @@ enum Cleaner {
             }
         }
         return (removed, failures)
+    }
+
+    private static func escapeAppleScriptString(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    /// 通过访达删除到废纸篓，确保「放回原处」可用
+    private static func moveToTrashWithFinder(_ paths: [String]) -> Bool {
+        let items = paths.map { "POSIX file \"\(escapeAppleScriptString($0))\"" }.joined(separator: ", ")
+        let source = "tell application \"Finder\" to delete {\(items)}"
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        return error == nil
     }
 
     private static func exists(_ p: String) -> Bool {
