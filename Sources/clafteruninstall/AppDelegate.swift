@@ -9,7 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let prompt = CleanupPromptController()
     private var launchedAsLoginItem = false
     private var systemIsQuitting = false
-    private var shouldQuit = false
 
     // MARK: - 生命周期
 
@@ -38,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
            var info = AppRemovalMonitor.readInfo(args[i + 1]) {
             info.trashedPath = args[i + 1]
             prompt.dryRun = true
-            prompt.enqueue(info)
+            prompt.enqueue(info, icon: AppRemovalMonitor.rasterizeIcon(for: args[i + 1]))
             if let s = args.firstIndex(of: "--snapshot"), s + 1 < args.count {
                 showMainWindow()
                 snapshotWindows(to: args[s + 1])
@@ -52,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             MainActor.assumeIsolated { self?.systemIsQuitting = true }
         }
 
-        monitor.onAppRemoved = { [weak self] info in self?.prompt.enqueue(info) }
+        monitor.onAppRemoved = { [weak self] info, icon in self?.prompt.enqueue(info, icon: icon) }
         AppState.shared.onMonitoringChanged = { [weak self] on in self?.applyMonitoring(on) }
         applyMonitoring(AppState.shared.monitoringEnabled)
 
@@ -71,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if shouldQuit || systemIsQuitting || !AppState.shared.monitoringEnabled || isSystemQuitEvent() {
+        if systemIsQuitting || !AppState.shared.monitoringEnabled || isSystemQuitEvent() {
             return .terminateNow
         }
         // 监控开启时，“退出”只是退到后台
@@ -112,11 +111,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else {
             monitor.stop()
             LoginItem.set(false)
-            shouldQuit = true
-            window?.orderOut(nil)
-            DispatchQueue.main.async {
-                NSApp.terminate(nil)
-            }
         }
     }
 

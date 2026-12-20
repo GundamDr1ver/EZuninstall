@@ -17,10 +17,11 @@ struct AppInfo: Hashable, Sendable {
 /// 不需要“完全磁盘访问权限”即可工作。
 @MainActor
 final class AppRemovalMonitor {
-    var onAppRemoved: ((AppInfo) -> Void)?
+    var onAppRemoved: ((AppInfo, NSImage?) -> Void)?
 
     private var stream: FSEventStreamRef?
     private var cache: [String: AppInfo] = [:]
+    private var iconCache: [String: NSImage] = [:]
     private var pending: Set<String> = []
 
     private var watchRoots: [String] {
@@ -73,6 +74,7 @@ final class AppRemovalMonitor {
             if fm.fileExists(atPath: appPath) {
                 if cache[appPath] == nil, let info = Self.readInfo(appPath) {
                     cache[appPath] = info
+                    iconCache[appPath] = Self.rasterizeIcon(for: appPath)
                 }
             } else if cache[appPath] != nil, !pending.contains(appPath) {
                 pending.insert(appPath)
@@ -90,6 +92,7 @@ final class AppRemovalMonitor {
         let fm = FileManager.default
         guard var info = cache[appPath], !fm.fileExists(atPath: appPath) else { return }
         cache.removeValue(forKey: appPath)
+        let cachedIcon = iconCache.removeValue(forKey: appPath)
 
         if let trashed = findInTrash(info) {
             info.trashedPath = trashed
@@ -101,7 +104,7 @@ final class AppRemovalMonitor {
             if !elsewhere.isEmpty { return }
             if cache.values.contains(where: { $0.bundleID == info.bundleID }) { return }
         }
-        onAppRemoved?(info)
+        onAppRemoved?(info, cachedIcon)
     }
 
     /// 尝试在 ~/.Trash 中找到该应用（无权限时返回 nil）
@@ -120,24 +123,40 @@ final class AppRemovalMonitor {
 
     private func rebuildCache() {
         var c: [String: AppInfo] = [:]
-        for root in watchRoots { Self.scan(root, depth: 0, into: &c) }
+        var ic: [String: NSImage] = [:]
+        for root in watchRoots { Self.scan(root, depth: 0, into: &c, icons: &ic) }
         cache = c
+        iconCache = ic
     }
 
-    private static func scan(_ dir: String, depth: Int, into c: inout [String: AppInfo]) {
+    private static func scan(_ dir: String, depth: Int, into c: inout [String: AppInfo], icons: inout [String: NSImage]) {
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(atPath: dir) else { return }
         for item in items where !item.hasPrefix(".") {
             let p = (dir as NSString).appendingPathComponent(item)
             if item.lowercased().hasSuffix(".app") {
-                if let info = readInfo(p) { c[p] = info }
+                if let info = readInfo(p) {
+                    c[p] = info
+                    icons[p] = rasterizeIcon(for: p)
+                }
             } else if depth < 2 {
                 var isDir: ObjCBool = false
                 if fm.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue {
-                    scan(p, depth: depth + 1, into: &c)
+                    scan(p, depth: depth + 1, into: &c, icons: &icons)
                 }
             }
         }
+    }
+
+    /// 立即将应用图标栅格化到内存，避免移入废纸篓后因无 ~/.Trash 权限导致无法读取图标
+    static func rasterizeIcon(for appPath: String, size: CGFloat = 128) -> NSImage {
+        let src = NSWorkspace.shared.icon(forFile: appPath)
+        let img = NSImage(size: NSSize(width: size, height: size))
+        img.lockFocus()
+        src.draw(in: NSRect(x: 0, y: 0, width: size, height: size),
+                 from: .zero, operation: .copy, fraction: 1.0)
+        img.unlockFocus()
+        return img
     }
 
     static func appBundlePath(in path: String) -> String? {

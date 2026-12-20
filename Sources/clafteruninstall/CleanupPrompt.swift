@@ -66,20 +66,22 @@ final class CleanupPromptController {
     /// 演示模式：不实际删除
     var dryRun = false
 
-    func enqueue(_ app: AppInfo) {
+    func enqueue(_ app: AppInfo, icon: NSImage? = nil) {
         Task.detached(priority: .userInitiated) {
             let paths = LeftoverScanner.scan(app)
-            await self.present(app, paths: paths)
+            await self.present(app, paths: paths, cachedIcon: icon)
         }
     }
 
-    private func present(_ app: AppInfo, paths: [String]) {
+    private func present(_ app: AppInfo, paths: [String], cachedIcon: NSImage?) {
         guard !paths.isEmpty else { return }  // 没有残留则不打扰
         if model.phase != .choosing { model.reset() }
         guard !model.groups.contains(where: { $0.id == app.bundleID }) else { return }
 
         let icon: NSImage
-        if let t = app.trashedPath, FileManager.default.fileExists(atPath: t) {
+        if let cachedIcon {
+            icon = cachedIcon
+        } else if let t = app.trashedPath, FileManager.default.fileExists(atPath: t) {
             icon = NSWorkspace.shared.icon(forFile: t)
         } else if #available(macOS 12.0, *) {
             icon = NSWorkspace.shared.icon(for: .applicationBundle)

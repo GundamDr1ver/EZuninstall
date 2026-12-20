@@ -34,15 +34,28 @@ struct MainView: View {
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("关闭进程").font(.headline)
-                    Text(state.monitoringEnabled ? "后台运行中，关闭开关立即退出进程" : "正在退出进程…")
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(state.monitoringEnabled ? Color.green : Color.secondary.opacity(0.5))
+                            .frame(width: 8, height: 8)
+                        Text(state.monitoringEnabled ? "运行中" : "已停止")
+                            .font(.headline)
+                    }
+                    Text(state.monitoringEnabled ? "关闭窗口后保持后台监控" : "关闭窗口后退出进程")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Toggle("", isOn: $state.monitoringEnabled)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
+                if state.monitoringEnabled {
+                    Button("停止") {
+                        state.monitoringEnabled = false
+                    }
+                } else {
+                    Button("启动") {
+                        state.monitoringEnabled = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
         }
         .padding(.top, 8)  // 另有约 28pt 的标题栏安全区
