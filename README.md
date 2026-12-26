@@ -5,7 +5,7 @@
   <p><code>macOS 14+</code> · <code>Swift 5.9+</code> · <code>SwiftUI / AppKit</code></p>
 </div>
 
-EZuninstall 合并了 [spotlight-uninstall](https://github.com/GundamDr1ver/spotlight-uninstall) 的 Spotlight 卸载入口，以及 [clafteruninstall](https://github.com/GundamDr1ver/clafteruninstall) 的废纸篓监测和残留清理。两项监测在同一个控制台中独立开关，并共用确认与清理流程。两个原项目的 Git 提交历史已保留在本仓库中。
+EZuninstall 在同一个控制台中提供 Spotlight 卸载入口、废纸篓监测和残留清理。两项监测可独立开关，并共用确认与清理流程。
 
 ## 功能
 
@@ -39,7 +39,7 @@ cd EZuninstall
 
 本项目的构建产物未经 Developer ID 签名或公证。若从网络下载后被 Gatekeeper 拦截，请在“系统设置 › 隐私与安全性”中允许打开，或从源码构建。
 
-`./build.sh install` 会结束仍在运行的旧版进程，但不会删除旧版 App 或旧登录项。确认新版可用后，请手动移除旧版，避免重复提示。
+`./build.sh install` 会结束仍在运行的 EZuninstall 进程并替换已安装版本，然后打开新版。如曾手动保留其他测试副本，请在确认新版可用后移除，避免重复提示。
 
 ## 使用
 
@@ -111,5 +111,3 @@ SKIP_TESTS=1 ./build.sh     # 跳过测试的快速构建
 ## 许可证
 
 本项目采用 [MIT + No Capture License（MITNC-1.1）](https://github.com/the-shop/mitnc)，完整协议文本见 [LICENSE](LICENSE)。该协议为 source-available，并非 OSI 认可的开源许可证。
-
-原始项目：[GundamDr1ver/spotlight-uninstall](https://github.com/GundamDr1ver/spotlight-uninstall)、[GundamDr1ver/clafteruninstall](https://github.com/GundamDr1ver/clafteruninstall)。
