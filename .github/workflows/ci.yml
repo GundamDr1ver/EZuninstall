@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Swift toolchain
+        run: swift --version
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build, sign, and package the app
+        run: SKIP_TESTS=1 ./build.sh
+
+      - name: Smoke-test debug commands
+        run: |
+          ./build/EZuninstall.app/Contents/MacOS/EZuninstall --inspect
+          ./build/EZuninstall.app/Contents/MacOS/EZuninstall --scan ./build/EZuninstall.app

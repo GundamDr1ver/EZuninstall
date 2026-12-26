@@ -1,20 +1,22 @@
 import AppKit
 
-// 生成 1024x1024 应用图标 PNG：swiftc make_icon.swift -o make_icon && ./make_icon out.png
+// 生成 1024x1024 的 EZuninstall 应用图标。
+// swiftc make_icon.swift -o make_icon && ./make_icon out.png [out.icns]
 let size = 1024
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+NSGraphicsContext.current?.imageInterpolation = .high
 
-let rect = NSRect(x: 100, y: 100, width: 824, height: 824)
-let shape = NSBezierPath(roundedRect: rect, xRadius: 185, yRadius: 185)
+let tile = NSRect(x: 92, y: 92, width: 840, height: 840)
+let shape = NSBezierPath(roundedRect: tile, xRadius: 188, yRadius: 188)
 
 let shadow = NSShadow()
-shadow.shadowColor = NSColor.black.withAlphaComponent(0.28)
-shadow.shadowBlurRadius = 28
-shadow.shadowOffset = NSSize(width: 0, height: -12)
+shadow.shadowColor = NSColor.black.withAlphaComponent(0.30)
+shadow.shadowBlurRadius = 30
+shadow.shadowOffset = NSSize(width: 0, height: -14)
 NSGraphicsContext.saveGraphicsState()
 shadow.set()
 NSColor.white.setFill()
@@ -22,22 +24,34 @@ shape.fill()
 NSGraphicsContext.restoreGraphicsState()
 
 let gradient = NSGradient(colors: [
-    NSColor(srgbRed: 0.22, green: 0.85, blue: 0.68, alpha: 1),
-    NSColor(srgbRed: 0.13, green: 0.47, blue: 0.96, alpha: 1),
+    NSColor(srgbRed: 0.24, green: 0.80, blue: 0.70, alpha: 1),
+    NSColor(srgbRed: 0.10, green: 0.44, blue: 0.95, alpha: 1),
 ])!
-gradient.draw(in: shape, angle: -65)
+gradient.draw(in: shape, angle: -55)
 
-func drawSymbol(_ name: String, pointSize: CGFloat, center: NSPoint, color: NSColor) {
-    let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
+// 顶部高光，让图标在深色 Dock 上也保持清晰。
+NSGraphicsContext.saveGraphicsState()
+shape.addClip()
+let highlight = NSGradient(colors: [
+    NSColor.white.withAlphaComponent(0.26),
+    NSColor.white.withAlphaComponent(0.0),
+])!
+highlight.draw(in: NSRect(x: 100, y: 520, width: 824, height: 420), angle: -90)
+NSGraphicsContext.restoreGraphicsState()
+
+func drawSymbol(_ name: String, pointSize: CGFloat, center: NSPoint, color: NSColor, weight: NSFont.Weight = .semibold) {
+    let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
         .applying(.init(paletteColors: [color]))
-    guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+    guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
         .withSymbolConfiguration(cfg) else { return }
-    let s = img.size
-    img.draw(in: NSRect(x: center.x - s.width / 2, y: center.y - s.height / 2, width: s.width, height: s.height))
+    let s = image.size
+    image.draw(in: NSRect(x: center.x - s.width / 2, y: center.y - s.height / 2, width: s.width, height: s.height))
 }
 
-drawSymbol("trash.fill", pointSize: 420, center: NSPoint(x: 490, y: 480), color: .white)
-drawSymbol("sparkles", pointSize: 190, center: NSPoint(x: 735, y: 720), color: NSColor.white.withAlphaComponent(0.95))
+// 一个干净的「废纸篓 + 闪星」标记，和 App 内的监测图标相呼应。
+drawSymbol("trash.fill", pointSize: 380, center: NSPoint(x: 485, y: 470), color: .white)
+drawSymbol("sparkles", pointSize: 176, center: NSPoint(x: 738, y: 728), color: NSColor(srgbRed: 1.0, green: 0.92, blue: 0.62, alpha: 1))
+drawSymbol("sparkle", pointSize: 78, center: NSPoint(x: 682, y: 838), color: NSColor.white.withAlphaComponent(0.92))
 
 NSGraphicsContext.restoreGraphicsState()
 let data = rep.representation(using: .png, properties: [:])!

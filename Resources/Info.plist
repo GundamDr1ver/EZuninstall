@@ -5,13 +5,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleExecutable</key>
-	<string>clafteruninstall</string>
+	<string>EZuninstall</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.vinasky.clafteruninstall</string>
+	<string>com.vinasky.ezuninstall</string>
 	<key>CFBundleName</key>
-	<string>clafteruninstall</string>
+	<string>EZuninstall</string>
 	<key>CFBundleDisplayName</key>
-	<string>clafteruninstall</string>
+	<string>EZuninstall</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
@@ -21,17 +21,18 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>14.0</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
-	<!-- 启动时不显示 Dock 图标；打开窗口时运行时切换为 regular -->
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 vinasky</string>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>EZuninstall 需要读取 Spotlight 搜索结果，以便在唯一的 App 结果旁显示卸载按钮。</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>需要控制访达将配置文件移到废纸篓，以便在废纸篓中使用「放回原处」功能。</string>
+	<string>EZuninstall 通过访达把选中的残留文件移到废纸篓，以便使用「放回原处」功能。</string>
 </dict>
 </plist>
