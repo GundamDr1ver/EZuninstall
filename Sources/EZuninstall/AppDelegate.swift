@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
     private var statusTimer: Timer?
     private var launchedAsLoginItem = false
+    private var debugWindowSize: NSSize?
+    private var debugAppearance: NSAppearance.Name?
 
     // MARK: - 生命周期
 
@@ -76,19 +78,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func showMainWindow() {
         NSApp.setActivationPolicy(.regular)
         if window == nil {
-            let rootView = MainView(onQuit: { [weak self] in self?.quitApplication() })
+            let rootView = MainView()
                 .environmentObject(state)
             let host = NSHostingController(rootView: rootView)
             let newWindow = NSWindow(contentViewController: host)
-            newWindow.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-            newWindow.titlebarAppearsTransparent = true
-            newWindow.titleVisibility = .hidden
+            newWindow.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             newWindow.title = AppMeta.name
-            newWindow.isMovableByWindowBackground = true
+            newWindow.titleVisibility = .visible
+            newWindow.titlebarAppearsTransparent = false
+            newWindow.isMovableByWindowBackground = false
             newWindow.isReleasedWhenClosed = false
             newWindow.delegate = self
-            newWindow.setContentSize(host.view.fittingSize)
-            newWindow.center()
+            newWindow.tabbingMode = .disallowed
+            newWindow.contentMinSize = NSSize(width: 540, height: 520)
+            if let debugWindowSize {
+                newWindow.setContentSize(debugWindowSize)
+                newWindow.center()
+            } else {
+                newWindow.setFrameAutosaveName("EZuninstallMainWindow")
+                if !newWindow.setFrameUsingName("EZuninstallMainWindow") {
+                    newWindow.setContentSize(NSSize(width: 640, height: 740))
+                    newWindow.center()
+                }
+            }
+            if let debugAppearance {
+                newWindow.appearance = NSAppearance(named: debugAppearance)
+            }
             window = newWindow
         }
         window?.makeKeyAndOrderFront(nil)
@@ -120,8 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    @objc private func showWindowAction() {
-        showMainWindow()
+    @objc private func showAboutPanel() {
+        activate()
+        NSApp.orderFrontStandardAboutPanel(options: [:])
     }
 
     @objc private func quitApplication() {
@@ -135,15 +151,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         mainMenu.addItem(appItem)
         let appMenu = NSMenu()
         let about = NSMenuItem(
-            title: "关于 \(AppMeta.name)", action: #selector(showWindowAction), keyEquivalent: ""
+            title: "关于 \(AppMeta.name)", action: #selector(showAboutPanel), keyEquivalent: ""
         )
         about.target = self
         appMenu.addItem(about)
         appMenu.addItem(.separator())
         let close = NSMenuItem(
-            title: "关闭窗口", action: #selector(closeWindow), keyEquivalent: "w"
+            title: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"
         )
-        close.target = self
+        close.target = nil
         appMenu.addItem(close)
         let quit = NSMenuItem(
             title: "退出 \(AppMeta.name)", action: #selector(quitApplication), keyEquivalent: "q"
@@ -167,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 返回 true 表示当前进程正在执行调试/截图命令，不应继续常规启动流程。
     private func handleCommandLine() -> Bool {
         let arguments = CommandLine.arguments
+        applyDebugPresentationOptions(arguments)
 
         // --scan <App.app>：打印该应用会被检索到的残留文件后退出。
         if let index = arguments.firstIndex(of: "--scan"), index + 1 < arguments.count {
@@ -214,6 +231,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return false
     }
 
+    /// 仅供截图验证：允许指定外观和主窗口的初始内容尺寸，不影响已保存的窗口位置。
+    private func applyDebugPresentationOptions(_ arguments: [String]) {
+        if let index = arguments.firstIndex(of: "--appearance"), index + 1 < arguments.count {
+            switch arguments[index + 1] {
+            case "dark": debugAppearance = .darkAqua
+            case "light": debugAppearance = .aqua
+            default: break
+            }
+            if let debugAppearance {
+                NSApp.appearance = NSAppearance(named: debugAppearance)
+            }
+        }
+        if let index = arguments.firstIndex(of: "--window-size"), index + 1 < arguments.count {
+            let parts = arguments[index + 1].lowercased().split(separator: "x")
+            if parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1]) {
+                debugWindowSize = NSSize(width: width, height: height)
+            }
+        }
+    }
+
     private func commandLineError(_ message: String) {
         FileHandle.standardError.write(Data((message + "\n").utf8))
     }
@@ -222,6 +259,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_800_000_000)
+            // 命令行截图不会自动成为前台应用；激活即可，不要抢走清理面板的 key 状态。
+            NSApp.activate(ignoringOtherApps: true)
+            try? await Task.sleep(nanoseconds: 300_000_000)
             var manifest = ["index\ttitle\tframe\tfile"]
             for (index, window) in NSApp.windows.enumerated() where window.isVisible {
                 guard let view = window.contentView,

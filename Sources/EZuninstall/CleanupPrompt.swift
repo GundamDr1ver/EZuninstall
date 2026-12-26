@@ -58,6 +58,9 @@ final class CleanupModel: ObservableObject {
     }
 }
 
+/// 桌面确认面板的统一宽度。比主窗口略窄，给完整路径和大小留出足够空间。
+private let cleanupPanelWidth: CGFloat = 580
+
 // MARK: - Panel controller
 
 final class CleanupPanel: NSPanel {
@@ -65,9 +68,9 @@ final class CleanupPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// 右上角（菜单栏下方）的浮动清理提示面板。
+/// 废纸篓残留确认面板。它是一扇标准标题栏窗口，居中显示在当前屏幕上方。
 @MainActor
-final class CleanupPromptController {
+final class CleanupPromptController: NSObject, NSWindowDelegate {
     private let model = CleanupModel()
     private var panel: CleanupPanel?
     private var host: NSHostingView<CleanupView>?
@@ -121,6 +124,8 @@ final class CleanupPromptController {
             makePanel()
         }
         relayout()
+        // 清理确认需要用户立刻处理，因此把应用和面板带到前台，按钮也才会显示标准激活态。
+        NSApp.activate(ignoringOtherApps: true)
         panel?.orderFrontRegardless()
         panel?.makeKey()
         scheduleRelayout()
@@ -128,27 +133,22 @@ final class CleanupPromptController {
 
     private func makePanel() {
         let newPanel = CleanupPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 360),
-            styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+            contentRect: NSRect(x: 0, y: 0, width: cleanupPanelWidth, height: 420),
+            styleMask: [.titled, .closable, .nonactivatingPanel],
             backing: .buffered, defer: false
         )
         newPanel.title = "清理残留文件"
-        newPanel.titlebarAppearsTransparent = true
-        newPanel.titleVisibility = .hidden
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            newPanel.standardWindowButton(button)?.isHidden = true
-        }
+        newPanel.titleVisibility = .visible
+        newPanel.titlebarAppearsTransparent = false
+        newPanel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        newPanel.standardWindowButton(.zoomButton)?.isHidden = true
         newPanel.level = .floating
         newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        newPanel.isMovableByWindowBackground = true
+        newPanel.isMovableByWindowBackground = false
         newPanel.hidesOnDeactivate = false
         newPanel.isReleasedWhenClosed = false
         newPanel.becomesKeyOnlyIfNeeded = false
-
-        let visual = NSVisualEffectView()
-        visual.material = .popover
-        visual.blendingMode = .behindWindow
-        visual.state = .active
+        newPanel.delegate = self
 
         let hostingView = NSHostingView(rootView: CleanupView(
             model: model,
@@ -160,32 +160,29 @@ final class CleanupPromptController {
                 }
             }
         ))
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
-        visual.addSubview(hostingView)
-        NSLayoutConstraint.activate([
-            hostingView.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
-            hostingView.topAnchor.constraint(equalTo: visual.topAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: visual.bottomAnchor),
-        ])
-        newPanel.contentView = visual
+        hostingView.frame = NSRect(x: 0, y: 0, width: cleanupPanelWidth, height: 420)
+        newPanel.contentView = hostingView
+
         panel = newPanel
         host = hostingView
     }
 
-    /// 固定在当前屏幕右上角、菜单栏下方。
+    /// 放在当前屏幕水平居中、菜单栏下方，符合 macOS 对话框的位置习惯。
     private func relayout() {
         guard let panel, let host else { return }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         guard size.width > 0, size.height > 0 else { return }
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let visibleFrame = screen.visibleFrame
+        let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let visibleFrame = screen?.visibleFrame else { return }
+        panel.setContentSize(size)
+
+        let frameSize = panel.frame.size
         let origin = NSPoint(
-            x: visibleFrame.maxX - size.width - 12,
-            y: visibleFrame.maxY - size.height - 8
+            x: (visibleFrame.midX - frameSize.width / 2).rounded(),
+            y: (visibleFrame.maxY - frameSize.height - 12).rounded()
         )
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        panel.setFrameOrigin(origin)
     }
 
     private func scheduleRelayout() {
@@ -212,16 +209,14 @@ final class CleanupPromptController {
             guard let self, self.session == startingSession else { return }
             self.model.phase = .done(removed: result.removed, failures: result.failures)
             self.scheduleRelayout()
-
-            if result.failures.isEmpty {
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 1_600_000_000)
-                    guard let self, self.session == startingSession,
-                          case .done = self.model.phase else { return }
-                    self.close()
-                }
-            }
         }
+    }
+
+    /// 标准标题栏关闭按钮：与“暂不清理”走同一路径，并记录本次会话。
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard model.phase != .working else { return false }
+        close()
+        return false
     }
 
     private func close() {
@@ -249,7 +244,7 @@ struct CleanupView: View {
     let onOpenFDA: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 0) {
             header
             switch model.phase {
             case .choosing, .working:
@@ -258,11 +253,12 @@ struct CleanupView: View {
                 result(removed: removed, failures: failures)
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 20)
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
         .padding(.bottom, 20)
-        .frame(width: 500)
-        .ignoresSafeArea()
+        .frame(width: cleanupPanelWidth, alignment: .leading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Header
@@ -273,21 +269,21 @@ struct CleanupView: View {
 
     private var title: String {
         if model.groups.count == 1 {
-            return "清理“\(model.groups[0].app.displayName)”的残留文件？"
+            return "要清理“\(model.groups[0].app.displayName)”的残留文件吗？"
         }
-        return "清理这 \(model.groups.count) 个应用的残留文件？"
+        return "要清理这 \(model.groups.count) 个应用的残留文件吗？"
     }
 
     private var subtitle: String {
         let total = model.allItems.count
         if model.groups.count == 1 {
-            return "应用已移到废纸篓。找到 \(total) 项配置与缓存，取消勾选可保留。"
+            return "应用已移到废纸篓。找到 \(total) 项配置与缓存，取消勾选即可保留。"
         }
-        return "这 \(model.groups.count) 个应用已移到废纸篓。找到 \(total) 项残留，取消勾选可保留。"
+        return "这 \(model.groups.count) 个应用已移到废纸篓。找到 \(total) 项残留，取消勾选即可保留。"
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 13) {
+        HStack(alignment: .top, spacing: 14) {
             ZStack(alignment: .bottomTrailing) {
                 Image(nsImage: headerIcon)
                     .resizable()
@@ -297,42 +293,25 @@ struct CleanupView: View {
                     .font(.system(size: 8.5, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(EZTheme.danger))
+                    .background(Circle().fill(Color.red))
                     .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2))
                     .offset(x: 4, y: 4)
             }
             .frame(width: 54, height: 54)
+            .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    Circle().fill(EZTheme.success).frame(width: 6, height: 6)
-                    Text("废纸篓监测")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(EZTheme.success)
-                }
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.title2.weight(.semibold))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(subtitle)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(EZTheme.secondaryText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: 8)
-
-            Button(action: onCancel) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundStyle(EZTheme.secondaryText)
-                    .frame(width: 25, height: 25)
-                    .background(Circle().fill(Color.primary.opacity(0.065)))
-            }
-            .buttonStyle(.plain)
-            .disabled(model.phase == .working)
-            .help("暂不清理")
-            .accessibilityLabel("暂不清理")
+            Spacer(minLength: 0)
         }
     }
 
@@ -341,13 +320,13 @@ struct CleanupView: View {
     private var isWorking: Bool { model.phase == .working }
 
     private var listHeight: CGFloat {
-        let rows = CGFloat(model.allItems.count) * 28
+        let rows = CGFloat(model.allItems.count) * 30
         let headers = model.groups.count > 1 ? CGFloat(model.groups.count) * 30 : 0
-        return min(max(rows + headers + 20, 50), 292)
+        return min(max(rows + headers + 16, 48), 310)
     }
 
     private var sizeSummary: String {
-        if model.sizesLoading { return "计算大小中…" }
+        if model.sizesLoading { return "正在计算大小…" }
         return "共 " + ByteCountFormatter.string(fromByteCount: model.selectedSize, countStyle: .file)
     }
 
@@ -360,7 +339,7 @@ struct CleanupView: View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 10) {
                 Toggle(isOn: $model.allSelected) {
-                    Text("全选").font(.system(size: 12.5, weight: .semibold))
+                    Text("全选").fontWeight(.medium)
                 }
                 .toggleStyle(.checkbox)
                 .disabled(isWorking)
@@ -368,69 +347,77 @@ struct CleanupView: View {
                 Spacer()
 
                 Text("已选 \(model.selectedPaths.count) / \(model.allItems.count)")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(EZTheme.secondaryText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach($model.groups) { $group in
                         if model.groups.count > 1 {
                             CleanupGroupHeader(group: group)
                         }
                         ForEach($group.items) { $item in
                             CleanupItemRow(item: $item)
+                            if item.id != group.items.last?.id {
+                                Divider()
+                                    .opacity(0.55)
+                                    .padding(.leading, 34)
+                            }
                         }
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollIndicators(.never)
             .frame(height: listHeight)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(EZTheme.panelFill)
+                Color(nsColor: .controlBackgroundColor),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(EZTheme.hairline, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.7), lineWidth: 1)
             )
             .disabled(isWorking)
-            .opacity(isWorking ? 0.62 : 1)
+            .opacity(isWorking ? 0.55 : 1)
 
-            HStack(spacing: 7) {
-                Image(systemName: "arrow.uturn.backward.circle.fill")
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.uturn.backward.circle")
                     .font(.system(size: 12))
-                    .foregroundStyle(EZTheme.teal)
-                Text("将移到废纸篓，可在废纸篓中放回原处")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(EZTheme.secondaryText)
+                    .foregroundStyle(.secondary)
+                Text("将移到废纸篓，可在废纸篓中放回原处。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(sizeSummary)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(EZTheme.secondaryText)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if isWorking {
                     ProgressView().controlSize(.small)
                     Text("正在移到废纸篓…")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(EZTheme.secondaryText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("暂不清理", action: onCancel)
+                    .buttonStyle(.bordered)
                     .keyboardShortcut(.cancelAction)
                     .disabled(isWorking)
                 Button(primaryButtonTitle, action: onConfirm)
                     .buttonStyle(.borderedProminent)
-                    .tint(EZTheme.danger)
+                    .tint(.red)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isWorking || model.selectedPaths.isEmpty)
             }
         }
+        .padding(.top, 16)
     }
 
     // MARK: Result
@@ -438,68 +425,64 @@ struct CleanupView: View {
     @ViewBuilder
     private func result(removed: Int, failures: [String]) -> some View {
         let succeeded = failures.isEmpty
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(alignment: .center, spacing: 13) {
-                ZStack {
-                    Circle()
-                        .fill((succeeded ? EZTheme.success : EZTheme.warning).opacity(0.15))
-                        .frame(width: 46, height: 46)
-                    Image(systemName: succeeded ? "checkmark" : "exclamationmark")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(succeeded ? EZTheme.success : EZTheme.warning)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 25, weight: .medium))
+                    .foregroundStyle(succeeded ? Color.green : Color.orange)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(succeeded ? "已清理 \(removed) 项" : "已清理 \(removed) 项，\(failures.count) 项未完成")
-                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .font(.title3.weight(.semibold))
                     Text(succeeded
                          ? "选中的文件已移到废纸篓，可在其中放回原处。"
-                         : "未能清理的项目仍保留在原位；授权后可再次尝试。")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(EZTheme.secondaryText)
+                         : "未能清理的项目仍保留在原位；授权后可以重新清理。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             if !failures.isEmpty {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 5) {
                         ForEach(failures, id: \.self) { failure in
                             Text(failure)
-                                .font(.system(size: 10.5, design: .monospaced))
+                                .font(.system(size: 11, design: .monospaced))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(10)
                 }
-                .frame(height: min(CGFloat(failures.count) * 32 + 20, 130))
+                .frame(height: min(CGFloat(failures.count) * 30 + 20, 130))
                 .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(EZTheme.panelFill)
+                    Color(nsColor: .controlBackgroundColor),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(EZTheme.hairline, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor).opacity(0.7), lineWidth: 1)
                 )
             }
 
             HStack(spacing: 10) {
-                if succeeded {
-                    Text("即将自动关闭")
-                        .font(.system(size: 11))
-                        .foregroundStyle(EZTheme.tertiaryText)
-                }
                 Spacer()
-                if !succeeded {
-                    Button("打开完全磁盘访问设置", action: onOpenFDA)
+                if succeeded {
+                    Button("完成", action: onCancel)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("关闭", action: onCancel)
+                        .buttonStyle(.bordered)
+                    Button("打开完全磁盘访问设置…", action: onOpenFDA)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                 }
-                Button(succeeded ? "完成" : "关闭", action: onCancel)
-                    .buttonStyle(.borderedProminent)
-                    .tint(succeeded ? EZTheme.accent : EZTheme.warning)
-                    .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.top, 16)
     }
 }
 
@@ -512,17 +495,17 @@ private struct CleanupGroupHeader: View {
                 .resizable()
                 .frame(width: 18, height: 18)
             Text(group.app.displayName)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.callout.weight(.semibold))
             Text(group.app.bundleID)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(EZTheme.secondaryText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 5)
-        .padding(.bottom, 2)
+        .padding(.horizontal, 10)
+        .padding(.top, 7)
+        .padding(.bottom, 3)
     }
 }
 
@@ -536,7 +519,7 @@ private struct CleanupItemRow: View {
 
     private var symbol: String {
         let path = item.path.lowercased()
-        if path.contains("/group containers/") || path.contains("/containers/") { return "shippingbox.fill" }
+        if path.contains("/group containers/") || path.contains("/containers/") { return "shippingbox" }
         if path.contains("/caches/") || path.contains("/cache/") { return "shippingbox" }
         if path.contains("/preferences") { return "slider.horizontal.3" }
         if path.contains("/launchagents") || path.contains("/launchdaemons") { return "gearshape.2" }
@@ -546,16 +529,6 @@ private struct CleanupItemRow: View {
         if path.contains("/logs") { return "doc.text" }
         if path.contains("/application support") || path.contains("/.config/") { return "folder" }
         return "doc"
-    }
-
-    private var tint: Color {
-        let path = item.path.lowercased()
-        if path.contains("/group containers/") || path.contains("/containers/") { return EZTheme.teal }
-        if path.contains("/caches/") || path.contains("/cache/") { return EZTheme.accent }
-        if path.contains("/preferences") { return EZTheme.purple }
-        if path.contains("/launchagents") || path.contains("/launchdaemons") { return EZTheme.warning }
-        if path.contains("/application support") || path.contains("/.config/") { return EZTheme.accent }
-        return EZTheme.secondaryText
     }
 
     private var sizeText: String {
@@ -572,7 +545,7 @@ private struct CleanupItemRow: View {
 
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(tint)
+                .foregroundStyle(.secondary)
                 .frame(width: 15)
 
             Text(displayPath)
@@ -585,28 +558,28 @@ private struct CleanupItemRow: View {
             Spacer(minLength: 6)
 
             Text(sizeText)
-                .font(.system(size: 10.5))
-                .foregroundStyle(EZTheme.secondaryText)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
                 .monospacedDigit()
-                .fixedSize()
+                .frame(minWidth: 52, alignment: .trailing)
+                .fixedSize(horizontal: true, vertical: false)
 
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.primary.opacity(0.055)))
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 24, height: 24)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(EZTheme.secondaryText)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
             .help("在访达中显示")
             .accessibilityLabel("在访达中显示 \(displayPath)")
         }
         .padding(.horizontal, 8)
-        .frame(height: 28)
+        .frame(height: 30)
         .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(Color.primary.opacity(hovered ? 0.055 : 0))
         )
         .onHover { hovered = $0 }

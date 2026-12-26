@@ -22,5 +22,9 @@ jobs:
 
       - name: Smoke-test debug commands
         run: |
-          ./build/EZuninstall.app/Contents/MacOS/EZuninstall --inspect
-          ./build/EZuninstall.app/Contents/MacOS/EZuninstall --scan ./build/EZuninstall.app
+          mkdir -p "$RUNNER_TEMP/ezuninstall-ci"
+          ditto -x -k dist/EZuninstall-*.zip "$RUNNER_TEMP/ezuninstall-ci"
+          APP="$RUNNER_TEMP/ezuninstall-ci/EZuninstall.app"
+          codesign --verify --deep --strict "$APP"
+          "$APP/Contents/MacOS/EZuninstall" --inspect
+          "$APP/Contents/MacOS/EZuninstall" --scan "$APP"

@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import SwiftUI
 import XCTest
 @testable import EZuninstall
 
@@ -227,5 +228,48 @@ final class LeftoverScannerTests: XCTestCase {
         XCTAssertGreaterThan(LeftoverScanner.size(of: file.path), 0)
         XCTAssertGreaterThan(LeftoverScanner.size(of: directory.path), 0)
         XCTAssertEqual(LeftoverScanner.size(of: root.appendingPathComponent("missing").path), 0)
+    }
+}
+
+final class MonitoringSummaryTests: XCTestCase {
+    func testBothMonitorsAreRunning() {
+        let summary = MonitoringSummary(
+            trashEnabled: true, spotlightEnabled: true, accessibilityTrusted: true
+        )
+        XCTAssertEqual(summary.enabledCount, 2)
+        XCTAssertEqual(summary.runningCount, 2)
+        XCTAssertEqual(summary.tone, .active)
+        XCTAssertEqual(summary.title, "两项监测正在运行")
+        XCTAssertEqual(summary.counterCaption, "运行中")
+    }
+
+    func testTrashMonitorRunsWhileSpotlightWaitsForPermission() {
+        let summary = MonitoringSummary(
+            trashEnabled: true, spotlightEnabled: true, accessibilityTrusted: false
+        )
+        XCTAssertEqual(summary.enabledCount, 2)
+        XCTAssertEqual(summary.runningCount, 1)
+        XCTAssertEqual(summary.tone, .partial)
+        XCTAssertEqual(summary.title, "废纸篓监测正在运行")
+        XCTAssertTrue(summary.detail.contains("等待辅助功能授权"))
+    }
+
+    func testDisabledSpotlightIsReportedSeparately() {
+        let summary = MonitoringSummary(
+            trashEnabled: true, spotlightEnabled: false, accessibilityTrusted: true
+        )
+        XCTAssertEqual(summary.runningCount, 1)
+        XCTAssertEqual(summary.title, "废纸篓监测正在运行")
+        XCTAssertTrue(summary.detail.contains("已关闭"))
+    }
+
+    func testPausingBothMonitorsShowsPausedState() {
+        let summary = MonitoringSummary(
+            trashEnabled: false, spotlightEnabled: false, accessibilityTrusted: false
+        )
+        XCTAssertEqual(summary.enabledCount, 0)
+        XCTAssertEqual(summary.runningCount, 0)
+        XCTAssertEqual(summary.tone, .paused)
+        XCTAssertEqual(summary.title, "监测已暂停")
     }
 }

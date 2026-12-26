@@ -1,115 +1,85 @@
 import AppKit
 import SwiftUI
 
+/// The control room is deliberately a single, top-to-bottom reading flow.
+/// It uses the system grouped form so spacing, row insets, separators and
+/// materials follow the current macOS appearance instead of a custom skin.
 struct MainView: View {
     @EnvironmentObject private var state: AppState
-    let onQuit: () -> Void
 
-    @State private var githubHovered = false
+    private var summary: MonitoringSummary {
+        MonitoringSummary(
+            trashEnabled: state.trashMonitoringEnabled,
+            spotlightEnabled: state.spotlightEnabled,
+            accessibilityTrusted: state.accessibilityTrusted
+        )
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            header
-            MonitorSummaryCard(
-                runningCount: runningMonitoringCount,
-                enabledCount: state.activeMonitoringCount
-            )
-
-            VStack(alignment: .leading, spacing: 9) {
-                EZSectionTitle(title: "监测功能")
-                VStack(spacing: 0) {
-                    FeatureRow(
-                        symbol: "magnifyingglass",
-                        tint: EZTheme.accent,
-                        title: "聚焦搜索助手",
-                        detail: "在 Spotlight 的唯一 App 结果旁显示「卸载」按钮。",
-                        statusText: spotlightStatusText,
-                        statusColor: spotlightStatusColor,
-                        isOn: $state.spotlightEnabled
-                    )
-                    insetDivider
-                    FeatureRow(
-                        symbol: "trash",
-                        tint: EZTheme.teal,
-                        title: "废纸篓监测",
-                        detail: "应用被移到废纸篓后，找出残留配置与缓存并询问是否清理。",
-                        statusText: state.trashMonitoringEnabled ? "运行中" : "已关闭",
-                        statusColor: state.trashMonitoringEnabled ? EZTheme.success : EZTheme.secondaryText,
-                        isOn: $state.trashMonitoringEnabled
-                    )
-                }
-                .ezCard(padding: 0)
+        Form {
+            Section {
+                StatusSummaryRow(summary: summary)
             }
 
-            VStack(alignment: .leading, spacing: 9) {
-                EZSectionTitle(title: "权限与启动")
-                VStack(spacing: 0) {
-                    accessibilityRow
-                    insetDivider
-                    loginRow
-                    insetDivider
-                    fullDiskAccessRow
-                }
-                .ezCard(padding: 0)
-            }
-
-            privacyNote
-            footer
-        }
-        .padding(.horizontal, 26)
-        .padding(.top, 4)
-        .padding(.bottom, 18)
-        .frame(width: 600)
-        .background(background)
-    }
-
-    // MARK: - 顶部
-
-    /// 已打开但仍缺少辅助功能授权的聚焦搜索助手不算正在运行。
-    private var runningMonitoringCount: Int {
-        (state.trashMonitoringEnabled ? 1 : 0)
-            + (state.spotlightEnabled && state.accessibilityTrusted ? 1 : 0)
-    }
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 58, height: 58)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("EZuninstall")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                Text("Spotlight 一键卸载 · 废纸篓残留清理")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(EZTheme.secondaryText)
-            }
-
-            Spacer()
-
-            Link(destination: AppMeta.repoURL) {
-                HStack(spacing: 6) {
-                    GitHubMark().frame(width: 14, height: 14)
-                    Text("GitHub")
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule().fill(Color.primary.opacity(githubHovered ? 0.12 : 0.065))
+            Section {
+                MonitorRow(
+                    symbol: "magnifyingglass",
+                    title: "聚焦搜索助手",
+                    detail: "Spotlight 仅显示一个应用结果时，在结果旁显示“卸载”按钮。",
+                    statusText: spotlightStatusText,
+                    statusColor: spotlightStatusColor,
+                    isOn: $state.spotlightEnabled
                 )
-                .overlay(Capsule().strokeBorder(EZTheme.hairline, lineWidth: 1))
+                MonitorRow(
+                    symbol: "trash",
+                    title: "废纸篓监测",
+                    detail: "应用被移到废纸篓后，查找残留配置与缓存并询问是否清理。",
+                    statusText: state.trashMonitoringEnabled ? "运行中" : "已关闭",
+                    statusColor: state.trashMonitoringEnabled ? .green : .secondary,
+                    isOn: $state.trashMonitoringEnabled
+                )
+            } header: {
+                Text("监测")
+            } footer: {
+                Text("任一监测开启时，关闭窗口只会退到后台，监测仍会继续。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.plain)
-            .onHover { githubHovered = $0 }
-            .help(AppMeta.repoURL.absoluteString)
-            .accessibilityLabel("打开 GitHub 仓库")
+
+            Section {
+                accessibilityRow
+                loginRow
+                fullDiskAccessRow
+            } header: {
+                Text("权限与启动")
+            } footer: {
+                Text("辅助功能授权只用于读取 Spotlight 结果。权限变更后可能需要重新打开应用。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Section {
+                aboutRow
+            } footer: {
+                Text("EZuninstall \(AppMeta.version)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .formStyle(.grouped)
+        .frame(maxWidth: 680)
+        .frame(
+            minWidth: 540, idealWidth: 640, maxWidth: .infinity,
+            minHeight: 520, idealHeight: 740
+        )
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    // MARK: - 功能
+    // MARK: - 状态
 
     private var spotlightStatusText: String {
         guard state.spotlightEnabled else { return "已关闭" }
@@ -117,28 +87,29 @@ struct MainView: View {
     }
 
     private var spotlightStatusColor: Color {
-        guard state.spotlightEnabled else { return EZTheme.secondaryText }
-        return state.accessibilityTrusted ? EZTheme.success : EZTheme.warning
+        guard state.spotlightEnabled else { return .secondary }
+        return state.accessibilityTrusted ? .green : .orange
     }
 
+    // MARK: - 权限
+
     private var accessibilityRow: some View {
-        SettingsRow(
-            symbol: "accessibility",
-            tint: EZTheme.accent,
+        PermissionRow(
             title: "辅助功能",
-            detail: state.accessibilityTrusted
-                ? "已授权，聚焦搜索助手可以读取 Spotlight 结果。"
-                : "聚焦搜索助手需要读取 Spotlight 的结果行和「卸载」按钮。"
+            detail: "读取 Spotlight 的搜索结果，并定位结果旁的卸载按钮。"
         ) {
             if state.accessibilityTrusted {
-                Label("已授权", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(EZTheme.success)
+                HStack(spacing: 5) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text("已授权")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.callout.weight(.medium))
+                .accessibilityElement(children: .combine)
             } else {
-                Button("去授权") { state.requestAccessibility() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .tint(EZTheme.accent)
+                Button("去授权…") { state.requestAccessibility() }
+                    .buttonStyle(.bordered)
             }
         }
     }
@@ -154,201 +125,207 @@ struct MainView: View {
         }
         switch state.loginItemState {
         case .enabled:
-            return "已开启。登录后会静默运行，不弹出窗口。"
+            return "登录后在后台静默运行，不显示窗口。"
         case .requiresApproval:
-            return "需要在系统设置的「登录项」中允许 EZuninstall。"
+            return "请在系统设置的“登录项”中允许 EZuninstall。"
         case .notFound, .notRegistered:
-            return "登录后自动启动，在后台继续监测。"
+            return "登录后在后台运行，不显示窗口。"
         case .unknown:
             return "系统返回了未知的登录项状态。"
         }
     }
 
     private var loginRow: some View {
-        SettingsRow(
-            symbol: "power",
-            tint: EZTheme.teal,
-            title: "登录时自动启动",
-            detail: loginDetail
-        ) {
-            HStack(spacing: 9) {
+        PermissionRow(title: "登录时自动启动", detail: loginDetail) {
+            HStack(spacing: 10) {
                 if state.loginItemState == .requiresApproval {
-                    Button("打开设置") { state.openLoginItemSettings() }
+                    Button("打开设置…") { state.openLoginItemSettings() }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 }
                 Toggle("", isOn: loginBinding)
                     .labelsHidden()
-                    .toggleStyle(EZSwitchToggleStyle())
+                    .toggleStyle(.switch)
                     .accessibilityLabel("登录时自动启动")
             }
         }
     }
 
     private var fullDiskAccessRow: some View {
-        SettingsRow(
-            symbol: "externaldrive.fill",
-            tint: EZTheme.purple,
-            title: "完全磁盘访问（可选）",
-            detail: "清理其他应用的受保护容器时可授权；不是运行监测的必要条件。"
+        PermissionRow(
+            title: "完全磁盘访问",
+            detail: "仅清理受系统保护的内容时需要，不影响两项监测运行。"
         ) {
-            Button("打开设置") { state.openFullDiskAccessSettings() }
+            Button("打开设置…") { state.openFullDiskAccessSettings() }
                 .buttonStyle(.bordered)
-                .controlSize(.small)
         }
     }
 
-    private var insetDivider: some View {
-        Divider()
-            .opacity(0.55)
-            .padding(.leading, 68)
-    }
+    // MARK: - 关于
 
-    // MARK: - 底部
+    private var aboutRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("仅在本机处理")
+                    .font(.body.weight(.semibold))
+                Text("不保存搜索内容，不连接网络；清理前始终由你勾选确认。")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-    private var privacyNote: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(EZTheme.success)
-            Text("不保存搜索内容，不连接网络；清理前始终由你勾选确认。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(EZTheme.secondaryText)
+            Spacer(minLength: 12)
+
+            Link(destination: AppMeta.repoURL) {
+                HStack(spacing: 3) {
+                    Text("GitHub")
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .font(.callout.weight(.medium))
+            .buttonStyle(.link)
+            .help("在浏览器中打开 EZuninstall 仓库")
+            .accessibilityLabel("打开 GitHub 仓库")
         }
-        .padding(.leading, 4)
-    }
-
-    private var footer: some View {
-        HStack(spacing: 6) {
-            Text("版本 \(AppMeta.version)")
-                .font(.system(size: 11))
-                .foregroundStyle(EZTheme.tertiaryText)
-            Text("·")
-                .font(.system(size: 11))
-                .foregroundStyle(EZTheme.tertiaryText)
-            Text(state.hasActiveMonitoring ? "关闭窗口后仍在后台监测" : "关闭窗口后将退出")
-                .font(.system(size: 11))
-                .foregroundStyle(EZTheme.secondaryText)
-            Spacer()
-            Button("退出 EZuninstall", action: onQuit)
-                .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(EZTheme.secondaryText)
-        }
-    }
-
-    private var background: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor)
-            RadialGradient(
-                colors: [EZTheme.accent.opacity(0.13), Color.clear],
-                center: .topLeading, startRadius: 20, endRadius: 520
-            )
-            RadialGradient(
-                colors: [EZTheme.teal.opacity(0.07), Color.clear],
-                center: .bottomTrailing, startRadius: 20, endRadius: 420
-            )
-        }
-        .ignoresSafeArea()
+        .padding(.vertical, 3)
     }
 }
 
 // MARK: - 状态概览
 
-private struct MonitorSummaryCard: View {
-    let runningCount: Int
-    let enabledCount: Int
+/// Pure presentation of the two monitor switches. Keeping it independent of
+/// the views makes the wording predictable in every configuration.
+struct MonitoringSummary: Equatable {
+    let trashEnabled: Bool
+    let spotlightEnabled: Bool
+    let accessibilityTrusted: Bool
 
-    private var title: String {
-        switch (runningCount, enabledCount) {
-        case (2, _): return "双路监测运行中"
-        case (1, 2): return "废纸篓监测运行中"
-        case (1, _): return "1 项监测运行中"
-        case (0, 2), (0, 1): return "等待辅助功能授权"
-        default: return "监测已暂停"
+    enum Tone: Equatable {
+        case active
+        case partial
+        case waiting
+        case paused
+    }
+
+    var enabledCount: Int {
+        (trashEnabled ? 1 : 0) + (spotlightEnabled ? 1 : 0)
+    }
+
+    /// 已打开但仍缺少辅助功能授权的聚焦搜索助手不算正在运行。
+    var runningCount: Int {
+        (trashEnabled ? 1 : 0) + (spotlightEnabled && accessibilityTrusted ? 1 : 0)
+    }
+
+    var tone: Tone {
+        if runningCount == 2 { return .active }
+        if runningCount > 0 { return .partial }
+        if enabledCount == 0 { return .paused }
+        return .waiting
+    }
+
+    var title: String {
+        switch tone {
+        case .active:
+            return "两项监测正在运行"
+        case .partial:
+            return trashEnabled ? "废纸篓监测正在运行" : "聚焦搜索助手正在运行"
+        case .waiting:
+            return "等待辅助功能授权"
+        case .paused:
+            return "监测已暂停"
         }
     }
 
-    private var subtitle: String {
-        switch (runningCount, enabledCount) {
-        case (2, _): return "聚焦搜索与废纸篓都在正常工作。"
-        case (1, 2): return "聚焦搜索待授权；废纸篓监测已就绪。"
-        case (1, _): return "还有一项监测未开启，可在下方开启。"
-        case (0, 2), (0, 1): return "为聚焦搜索助手授予辅助功能权限后即可使用。"
-        default: return "打开下方任一开关即可继续守护。"
+    var detail: String {
+        switch tone {
+        case .active:
+            return "聚焦搜索助手和废纸篓监测均已就绪。"
+        case .partial:
+            if trashEnabled && spotlightEnabled {
+                return "聚焦搜索助手已开启，正在等待辅助功能授权。"
+            }
+            return trashEnabled
+                ? "聚焦搜索助手已关闭，可在下方开启。"
+                : "废纸篓监测已关闭，可在下方开启。"
+        case .waiting:
+            return "为聚焦搜索助手授予辅助功能权限后即可使用。"
+        case .paused:
+            return "在下方开启任一监测即可继续。"
         }
     }
 
-    private var gradient: LinearGradient {
-        runningCount > 0
-            ? EZTheme.heroGradient
-            : LinearGradient(
-                colors: [Color(nsColor: .secondaryLabelColor).opacity(0.85), Color(nsColor: .tertiaryLabelColor).opacity(0.72)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-    }
-
-    var body: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.white.opacity(0.17))
-                    .frame(width: 52, height: 52)
-                Image(systemName: iconName)
-                    .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
-                Text(subtitle)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.white.opacity(0.86))
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 10)
-
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("\(runningCount)")
-                    .font(.system(size: 31, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                Text("/ 2")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .opacity(0.72)
-            }
+    var symbolName: String {
+        switch tone {
+        case .active: return "checkmark.shield.fill"
+        case .partial: return "shield.fill"
+        case .waiting: return "exclamationmark.triangle.fill"
+        case .paused: return "pause.circle.fill"
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 17)
-        .foregroundStyle(.white)
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(gradient)
-                Circle().fill(Color.white.opacity(0.10)).frame(width: 220).offset(x: 235, y: -74)
-                Circle().fill(Color.white.opacity(0.07)).frame(width: 135).offset(x: -245, y: 65)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-        )
-        .shadow(color: EZTheme.accent.opacity(runningCount > 0 ? 0.19 : 0.08), radius: 12, x: 0, y: 6)
     }
 
-    private var iconName: String {
-        if runningCount > 0 { return "checkmark.shield.fill" }
-        if enabledCount > 0 { return "hourglass" }
-        return "pause.circle.fill"
+    var symbolColor: Color {
+        switch tone {
+        case .active: return .green
+        case .partial: return .accentColor
+        case .waiting: return .orange
+        case .paused: return .secondary
+        }
+    }
+
+    var counterCaption: String {
+        switch tone {
+        case .active, .partial: return "运行中"
+        case .waiting: return "待授权"
+        case .paused: return "已暂停"
+        }
     }
 }
 
-// MARK: - 功能行
+private struct StatusSummaryRow: View {
+    let summary: MonitoringSummary
 
-private struct FeatureRow: View {
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: summary.symbolName)
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(summary.symbolColor)
+                .frame(width: 32)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(summary.title)
+                    .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(summary.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 12)
+
+            VStack(alignment: .trailing, spacing: 0) {
+                Text("\(summary.runningCount) / 2")
+                    .font(.title3.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Text(summary.counterCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(summary.runningCount) 项监测运行中，共 2 项；\(summary.counterCaption)")
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+// MARK: - 功能与设置行
+
+private struct MonitorRow: View {
     let symbol: String
-    let tint: Color
     let title: String
     let detail: String
     let statusText: String
@@ -356,23 +333,28 @@ private struct FeatureRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: 13) {
-            EZIconTile(symbol: symbol, tint: tint, dimension: 42)
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 24)
+                .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.body.weight(.semibold))
                 Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(EZTheme.secondaryText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {
                     Circle()
                         .fill(statusColor)
                         .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
                     Text(statusText)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(statusColor)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -380,41 +362,34 @@ private struct FeatureRow: View {
 
             Toggle("", isOn: $isOn)
                 .labelsHidden()
-                .toggleStyle(EZSwitchToggleStyle())
-                .accessibilityLabel("开启\(title)")
+                .toggleStyle(.switch)
+                .accessibilityLabel(title)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 15)
+        .padding(.vertical, 6)
     }
 }
 
-// MARK: - 设置行
-
-private struct SettingsRow<Trailing: View>: View {
-    let symbol: String
-    let tint: Color
+private struct PermissionRow<Trailing: View>: View {
     let title: String
     let detail: String
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            EZIconTile(symbol: symbol, tint: tint, dimension: 32)
-
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.body.weight(.semibold))
                 Text(detail)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(EZTheme.secondaryText)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 12)
+
             trailing()
                 .fixedSize()
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 11)
+        .padding(.vertical, 3)
     }
 }

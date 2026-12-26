@@ -17,6 +17,8 @@ EZuninstall 合并了 [spotlight-uninstall](https://github.com/GundamDr1ver/spot
 
 ## 界面
 
+界面依据 Apple [Human Interface Guidelines — Layout](https://developer.apple.com/design/human-interface-guidelines/layout) 重新设计：使用系统分组表单、标准标题栏与控件、系统字体和语义色，将内容按「状态／监测／权限与启动／本机处理」分组并统一左对齐。控制台采用单一纵向阅读流，内容最大宽度为 680 点，窗口可缩放并会记住窗口大小；清理面板位于屏幕顶部居中，红色主按钮仅用于“移到废纸篓”这一破坏性操作。浅色与深色外观均随系统切换。
+
 ![EZuninstall 控制台](docs/screenshots/dashboard.png)
 
 ![EZuninstall 清理面板](docs/screenshots/cleanup.png)
@@ -42,9 +44,9 @@ cd EZuninstall
 ## 使用
 
 1. 打开 EZuninstall。两项监测默认开启，可在控制台中分别关闭。
-2. 使用 Spotlight 助手前，点击“去授权”，并在“系统设置 › 隐私与安全性 › 辅助功能”中允许 EZuninstall。授权状态会自动刷新。
+2. 使用 Spotlight 助手前，点击“去授权…”，并在“系统设置 › 隐私与安全性 › 辅助功能”中允许 EZuninstall。授权状态会自动刷新。
 3. 在 Spotlight 中搜索应用。仅显示唯一应用结果时，结果旁会出现红色“卸载”按钮；点击后确认路径，再选择“移到废纸篓”。
-4. 也可直接将应用拖到废纸篓。约 1.5 秒后，控制台右上角会显示残留清理面板。
+4. 也可直接将应用拖到废纸篓。约 1.5 秒后，屏幕上方会显示残留清理面板。
 5. 选择需要清理的项目；不需要时点击“暂不清理”。
 
 ### 权限
@@ -62,7 +64,7 @@ cd EZuninstall
 
 - 任一监测开启时，关闭窗口后应用转入后台继续监测，并隐藏 Dock 与菜单栏图标；再次从访达或 Spotlight 打开即可恢复控制台。
 - 两项监测均关闭时，关闭窗口会退出进程。
-- `⌘Q`、菜单“退出 EZuninstall”和控制台底部的“退出 EZuninstall”会直接退出，但不会关闭“登录时自动启动”。
+- `⌘Q` 或菜单“退出 EZuninstall”会直接退出，但不会关闭“登录时自动启动”。
 - “登录时自动启动”默认关闭，需在控制台中显式开启。
 
 ## 开发
@@ -82,7 +84,7 @@ SKIP_TESTS=1 ./build.sh     # 跳过测试的快速构建
 | `LeftoverScanner.swift` | 残留扫描及清理 |
 | `CleanupPrompt.swift` | 清理面板与重复提示抑制 |
 | `AppState.swift` | 偏好设置、权限和登录项状态 |
-| `MainView.swift`、`DesignSystem.swift` | 控制台与视觉系统 |
+| `MainView.swift` | 控制台与状态概览 |
 | `AppDelegate.swift` | 应用生命周期与两项监测的协调 |
 
 调试参数（从 `.app/Contents/MacOS/EZuninstall` 调用）：
@@ -93,9 +95,11 @@ SKIP_TESTS=1 ./build.sh     # 跳过测试的快速构建
 --inspect                     打印登录项、辅助功能状态和当前 Spotlight 结果
 --set-login on|off            注册或移除登录项
 --snapshot <目录>             将当前窗口渲染为 PNG
+--appearance light|dark       配合 --snapshot 验证外观
+--window-size 540x520         配合 --snapshot 验证窗口缩放
 ```
 
-测试覆盖名称规范化、路径边界、符号链接、名称歧义、按钮布局、登录启动判定、Info.plist 读取，以及按 Bundle ID、名称、厂商目录和容器匹配残留文件。
+测试覆盖名称规范化、路径边界、符号链接、名称歧义、按钮布局、登录启动判定、Info.plist 读取、控制台状态文案，以及按 Bundle ID、名称、厂商目录和容器匹配残留文件。
 
 ## 已知限制
 
@@ -107,7 +111,5 @@ SKIP_TESTS=1 ./build.sh     # 跳过测试的快速构建
 ## 许可证
 
 本项目采用 [MIT + No Capture License（MITNC-1.1）](https://github.com/the-shop/mitnc)，完整协议文本见 [LICENSE](LICENSE)。该协议为 source-available，并非 OSI 认可的开源许可证。
-
-控制台中的 GitHub 图标来自 GitHub Octicons，第三方声明见 [NOTICE.md](NOTICE.md)。
 
 原始项目：[GundamDr1ver/spotlight-uninstall](https://github.com/GundamDr1ver/spotlight-uninstall)、[GundamDr1ver/clafteruninstall](https://github.com/GundamDr1ver/clafteruninstall)。
